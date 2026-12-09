@@ -1,0 +1,312 @@
+---
+title: "Problem Set 2_POLS602"
+author: "Yongsu Cho"
+date: "2026-12-08"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+# Set a random seed
+set.seed(123)
+
+# Set the sample size
+n <- 500
+
+# Generate a confounding variable
+Z <- rnorm(n, 0, 1)
+
+# Generate a treatment variable
+X <- Z + rnorm(n, 0, 1)
+
+# Generate random errors
+e <- rnorm(n, 0, 1)
+
+# Generate the outcome variable
+Y <- 1 + 2*X + 3*Z + e
+
+# Create a dataset
+data <- data.frame(Y, X, Z)
+
+# Fit the true model
+model <- lm(Y ~ X + Z, data = data)
+
+# Print the regression results
+summary(model)
+```
+##Problem 1(a)
+To examine the sampling distribution of the treatment coefficient, I generate 1000 independent samples of 500 observtaions and fit the true model for each sample.
+
+```{r}
+library(ggplot2)
+
+# Number of simulations
+B <- 1000
+
+# Store the estimated coefficients
+beta_true <- numeric(B)
+
+# Repeat the simulation
+for (i in 1:B) {
+  Z_sim <- rnorm(n, 0, 1)
+  X_sim <- Z_sim + rnorm(n, 0, 1)
+  e_sim <- rnorm(n, 0, 1)
+
+  Y_sim <- 1 + 2*X_sim + 3*Z_sim + e_sim
+
+  model_sim <- lm(Y_sim ~ X_sim + Z_sim)
+
+  beta_true[i] <- coef(model_sim)[2]
+}
+
+# Plot the sampling distribution
+hist(beta_true,
+     main = "Sampling Distribution of X",
+     xlab = "Estimated Coefficient",
+     col = "black")
+
+# Add a line for the true coefficient
+abline(v = 2, col = "red", lwd = 2)
+
+# Calculate the mean and standard deviation
+mean(beta_true)
+sd(beta_true)
+
+#Create a data frame
+sim_data <- data.frame(beta_true)
+
+# Plot the sampling distribution
+ggplot(sim_data, aes(x = beta_true)) +
+  geom_histogram(aes(y = after_stat(density)),
+                 bins = 30, fill = "yellow",
+                 color = "black") +
+  stat_function(fun = dnorm,
+                args = list(mean = mean(beta_true),
+                            sd = sd(beta_true)),
+                color = "blue") +
+  geom_vline(xintercept = 2, color = "red") +
+  labs(title = "Sampling Distribution: True Model",
+       x = "Estimated Treatment Coefficient",
+       y = "Density") +
+  theme_minimal()
+```
+```{r}
+##Problem 1(B)
+
+Bootstrap resampling with replacement
+to estimate the SE of the treatment coefficient.
+
+#Store bootstrap
+beta_boot <- numeric(B)
+
+#Repeat sampling
+
+for (i in 1:B) {
+  index <- sample(1:n, n, replace = TRUE)
+
+  boot_data <- data[index, ]
+
+  boot_model <- lm(Y ~ X + Z, data = boot_data)
+
+  beta_boot[i] <- coef(boot_model)[2]
+}
+
+# Calculate the bootstrap standard error
+boot_se <- sd(beta_boot)
+boot_se
+
+# Calculate the conventional OLS standard error
+ols_se <- summary(model)$coefficients[2, 2]
+ols_se
+```
+The bootstrapped standard error is 0.0450, while the conventional OLS standard error is 0.0440.
+
+The bootstrapped standard error is calculated as the standard deviation of the estimated treatment coefficients across 1,000 bootstrap samples. 
+The two standard errors are very similar, suggesting that both methods provide comparable estimates of the sampling variability of the treatment coefficient.
+
+```{r}
+# Fit a model without the confounding variable
+model_omitted <- lm(Y ~ X, data = data)
+summary(model_omitted)
+
+# Store the estimated coefficients
+beta_omitted <- numeric(B)
+
+# Repeat the simulation
+for (i in 1:B) {
+  Z_sim <- rnorm(n, 0, 1)
+  X_sim <- Z_sim + rnorm(n, 0, 1)
+  e_sim <- rnorm(n, 0, 1)
+
+  Y_sim <- 1 + 2*X_sim + 3*Z_sim + e_sim
+
+  model_sim <- lm(Y_sim ~ X_sim)
+
+  beta_omitted[i] <- coef(model_sim)[2]
+}
+
+# Calculate the mean and standard deviation
+mean(beta_omitted)
+sd(beta_omitted)
+
+# Create a data frame
+omitted_data <- data.frame(beta_omitted)
+
+# Plot the sampling distribution
+ggplot(omitted_data, aes(x = beta_omitted)) +
+  geom_histogram(bins = 30, fill = "blue",
+                 color = "red") +
+  geom_vline(xintercept = 2, color = "green") +
+  labs(title = "Sampling Distribution: Omitted Variable",
+       x = "Estimated Treatment Coefficient",
+       y = "Frequency") +
+  theme_minimal()
+
+# Compare the two sampling distributions
+mean(beta_true)
+mean(beta_omitted)
+
+sd(beta_true)
+sd(beta_omitted)
+```
+
+# Combine the two sampling distributions
+comparison <- data.frame(
+  coefficient = c(beta_true, beta_omitted),
+  model = rep(c("True Model", "Omitted Variable Model"),
+              each = B)
+)
+
+# Compare the two distributions
+ggplot(comparison, aes(x = coefficient, fill = model)) +
+  geom_density(alpha = 0.5) +
+  geom_vline(xintercept = 2, color = "red") +
+  labs(title = "Comparison of Sampling Distributions",
+       x = "Estimated Treatment Coefficient",
+       y = "Density") +
+  theme_minimal()
+
+
+
+Both sampling distributions are approximately normal. However, the mean of the estimated treatment coefficients is 2.0022 in the correctly specified model and 3.4995 in the model omitting the confounding variable. The standard deviation also increases from 0.0458 to 0.0759.
+
+While the correctly specified model produces estimates centered near the true coefficient of 2, the omitted variable model produces upwardly biased estimates.
+
+These results suggest that the normality of a sampling distribution does not guarantee an unbiased estimator. Therefore, statistical significance alone does not guarantee valid causal inference.
+
+
+
+# Problem 2: Data Analysis
+
+## Problem 2(a)
+
+I simulate a dataset to examine whether exposure to political propaganda affects political support.
+
+The null hypothesis is that there is no difference in mean political support between the treatment and control groups.
+
+The alternative hypothesis is that there is a difference in mean political support between the two groups.
+
+I use a two-sided t-test to estimate the population variances from the sample rather than using the known simulation parameters. Both groups are generated with equal population variances. I set the significance level at 0.05.
+
+```{r}
+# Set a random seed
+set.seed(789)
+
+# Generate the control and treatment groups
+control <- rnorm(100, 50, 10)
+treated <- rnorm(100, 55, 10)
+
+# Create a dataset
+support <- c(control, treated)
+treatment <- rep(c(0, 1), each = 100)
+
+data2 <- data.frame(support, treatment)
+
+# Calculate the group means
+mean(control)
+mean(treated)
+
+# Calculate the difference in means
+difference <- mean(treated) - mean(control)
+difference
+
+# Conduct a two-sided pooled t-test
+test_result <- t.test(treated, control,
+                      var.equal = TRUE)
+
+test_result
+```
+## Problem 2(b)
+
+```{r}
+# Fit a linear regression model
+model2 <- lm(support ~ treatment, data = data2)
+
+# Print the regression results
+summary(model2)
+```
+
+The estimated coeff. is 4.670, which means that the treatment group has an average political support score about 4.67 higher than the control group. 
+
+The SE is approximately 1.43 which is the estimated sampling variability of the treatment coeff.
+
+The t-statistic is 3.27, indicating that the estimated coefficient is approximately 3.27 unit away from zero.
+
+The p-value is 0.001261. Since it is smaller than significance level of 0.05, I reject the null hypothesis that the treatment coefficient is zero.
+
+The regression results are same as the difference-in-means test in 2(a).
+
+
+##Problem 2(c)
+
+```{r}
+# Set a random seed
+set.seed(345)
+
+# Calculate the observed difference in means
+observed <- mean(treated) - mean(control)
+
+# Set the number of permutations
+P <- 50000
+
+# Store the permuted differences in means
+null_dist <- numeric(P)
+
+# Conduct the permutation test
+for (i in 1:P) {
+  shuffled <- sample(treatment, replace = FALSE)
+
+  null_dist[i] <- mean(support[shuffled == 1]) -
+                  mean(support[shuffled == 0])
+}
+
+# Create a data frame
+perm_data <- data.frame(null_dist)
+
+# Plot the null distribution
+ggplot(perm_data, aes(x = null_dist)) +
+  geom_histogram(bins = 30, fill = "red",
+                 color = "yellow") +
+  geom_vline(xintercept = observed, color = "purple") +
+  geom_vline(xintercept = -observed, color = "purple",
+             linetype = "dashed") +
+  labs(title = "Permutation Null Distribution",
+       x = "Difference in Means",
+       y = "Frequency") +
+  theme_minimal()
+
+# Calculate the two-sided permutation p-value
+p_perm <- (sum(abs(null_dist) >= abs(observed)) + 1) /
+          (P + 1)
+
+# Compare the results
+observed
+test_result$p.value
+summary(model2)$coefficients[2, 4]
+p_perm
+```
+
+
+The observed difference in means is 4.6696. I conducted 50000 permutations by randomly shuffling the treatment assignments while keeping the outcome values unchanged.
+
+The permutation p-value is 0.00132.
+
