@@ -1,0 +1,259 @@
+---
+title: "Problem Sets 3"
+author: "Yongsu Cho"
+date: "2026-12-10"
+output: html_document
+---
+
+#Part 1 Research Analysis
+
+1) The goal of this paper is causal inference. They address the causal relationship between incumbents' electoral performance and roll call support for their party, holding district ideology, challenger quality, and campaign spending constant
+
+2) Their theoretical estimand is the effect of increase in ideological extremity on electoral performance and reelection. The empirical estimand is the partial regression coefficient on roll-call ideological extremity.
+They clarified whether they plan to estimate the total causal effect of ideological extremity or an effect that excludes pathways operating through challenger quality and campaign spending. This distinction matters because these variables may themselves be affected by legislative voting behavior.
+
+
+3) They estimate OLS models for individual elections and pooled OLS models across elections.
+In addition, the authors conduct robustness checks. 
+
+
+4) In general, the paper provides plausible explanation of a negative conditional relations between ideological extremity in roll-call and electoral performance. The consistency of the findings and alternative model specifications increase credibility. 
+
+However, omitted variable bias still remains, and measurement of district ideology is imperfect. 
+
+
+5) This study contributes to understanding about electoral accountability and democratic representation. Also, it might suggest that even electoral accountability affects among incumbents. Lastly, the study provides empirical evidence that elections limit legislator's behaviors.  
+
+
+```{r}
+#Part 2 Analysis
+
+
+#Part 2(a)
+
+data <- read.csv(file.choose())
+
+
+# Check the original sample size
+nrow(data)
+
+# Remove missing values in the two thermometer variables
+data <- subset(data, !is.na(ft_police) & !is.na(ft_muslim))
+
+# Set Democrat as the reference category
+data$party_id <- relevel(factor(data$party_id), ref = "Democrat")
+
+# Check the cleaned dataset
+nrow(data)
+levels(data$party_id)
+table(data$party_id)
+
+```
+The original dataset contains 4,989 observations. 
+After removing observations with missing values in either ft_police or ft_muslim, the sample size is reduced to 4,676. I change party_id into a factor and make Democrat as the reference category.
+
+```{r}
+
+#Part 2(b)
+
+# Regress police thermometer on party identification
+model_party <- lm(ft_police ~ party_id, data = data)
+summary(model_party)
+
+# Recover group means from regression coefficients
+b <- coef(model_party)
+
+b[1]
+b[1] + b[-1]
+
+# Check the actual group means
+aggregate(ft_police ~ party_id, data = data, FUN = mean)
+```
+The intercept is 67.83, representing the mean police thermometer score among Democrats, the reference category.
+
+Compared with Democrats, Independents have an average score 6.0884 points higher, respondents who are unsure of their party identification have a score 3.4886 points higher, respondents identifying with other parties have a score 4.2314 points higher, and Republicans have a score 19.6063 points higher.
+
+Adding each coefficient to the intercept gives the group means: 67.83 for Democrats, 73.92 for Independents, 71.32 for Not sure, 72.06 for Other, and 87.44 for Republicans.
+
+```{r}
+#Part 2(c)
+
+# Estimate the pooled OLS
+model_pooled <- lm(ft_police ~ ft_muslim, data = data)
+summary(model_pooled)
+
+# Estimate the fixed effects model
+model_fe <- lm(ft_police ~ ft_muslim + party_id, data = data)
+summary(model_fe)
+
+# Compare the coefficients
+coef(model_pooled)["ft_muslim"]
+coef(model_fe)["ft_muslim"]
+
+# Check group means of the independent variable
+aggregate(ft_muslim ~ party_id, data = data, FUN = mean)
+```
+
+The coefficient on ft_muslim is -0.085 in the pooled model and 0.0171 in the fixed effects model.
+
+The pooled model combines both within-party and between-party variation. 
+The party fixed effects model removes between-party differences and estimates the association using within-party variation. After controlling for party identification, the coefficient becomes slightly positive.
+
+```{r}
+
+#Part 2(d)
+
+# Demean within each party
+data$police_dm <- data$ft_police -
+  ave(data$ft_police, data$party_id)
+
+data$muslim_dm <- data$ft_muslim -
+  ave(data$ft_muslim, data$party_id)
+
+# Regress the demeaned variables
+
+model_dm <- lm(police_dm ~ muslim_dm, data = data)
+summary(model_dm)
+
+# Compare the slopes
+
+
+coef(model_dm)["muslim_dm"]
+coef(model_fe)["ft_muslim"]
+
+# Calculate total and within-party variance
+
+total_var <- var(data$ft_muslim)
+within_var <- var(data$muslim_dm)
+
+# Calculate the share of within-party variance, and between-party variance
+
+
+within_share <- within_var / total_var
+within_share
+
+
+1 - within_share
+
+```
+
+The coefficient from the demeaned regression is 0.0171.
+
+About 83.67% of the total variance of ft_muslim is within-party variance, while 16.33% is between-party variance.
+
+```{r}
+
+#Part 2(e)
+
+
+# Estimate the neighborhood fixed effects model
+model_neighborhood <- lm(ft_police ~ ft_muslim  +
+                          factor(neighborhood), data = data)
+
+
+# Compare coefficients and standard errors
+comparison <- rbind(
+  Pooled = summary(model_pooled)$coefficients["ft_muslim", 1:2],
+  Party_FE = summary(model_fe)$coefficients["ft_muslim", 1:2],
+  Neighborhood_FE = summary(model_neighborhood)$coefficients["ft_muslim", 1:2]
+)
+
+comparison
+
+# Calculate within-neighborhood variance
+data$muslim_neighborhood_dm <- data$ft_muslim -
+  ave(data$ft_muslim, data$neighborhood)
+
+var(data$muslim_neighborhood_dm) / total_var
+
+# Count the number of neighborhoods
+length(unique(data$neighborhood))
+
+```
+
+
+The SE increases to 0.012 in the party fixed effects model, and 0.029 in the neighborhood fixed effects model. 
+
+
+```{r}
+
+#Part 2(f)
+
+
+
+# Demographic control variables
+model_controls <- lm(ft_police ~ ft_muslim + party_id +
+                       educ + race + sex, data = data)
+
+summary(model_controls)
+
+# Compare the coefficients
+coef(model_fe)["ft_muslim"]
+coef(model_controls)["ft_muslim"]
+
+
+# Calculate the change in the coefficient
+coef(model_controls)["ft_muslim"] -
+  coef(model_fe)["ft_muslim"]
+
+```
+
+
+After adding demographical variables, the coeff on ft_muslim increase from 0.017 to 0.043.
+
+It suggests that these variables can be confounders.
+
+
+```{r}
+
+#Part 2(g)
+
+model_interaction <- lm(ft_police ~ ft_muslim * party_id,
+                        data = data)
+
+summary(model_interaction)
+
+# Calculate the slope for each party
+b_int <- coef(model_interaction)
+
+slopes <- c(
+  Democrat = b_int["ft_muslim"],
+  Independent = b_int["ft_muslim"] +
+    b_int["ft_muslim:party_idIndependent"],
+  Not_sure = b_int["ft_muslim"] +
+    b_int["ft_muslim:party_idNot sure"],
+  Other = b_int["ft_muslim"] +
+    b_int["ft_muslim:party_idOther"],
+  Republican = b_int["ft_muslim"] +
+    b_int["ft_muslim:party_idRepublican"]
+)
+
+slopes
+
+#R and RSME
+
+# Compare R-squared and RMSE
+model_fit <- data.frame(
+  Model = c("Pooled", "Party FE", "Interaction"),
+  R_squared = c(
+    summary(model_pooled)$r.squared,
+    summary(model_fe)$r.squared,
+    summary(model_interaction)$r.squared
+  ),
+  RMSE = c(
+    sqrt(mean(residuals(model_pooled)^2)),
+    sqrt(mean(residuals(model_fe)^2)),
+    sqrt(mean(residuals(model_interaction)^2))
+  )
+)
+
+```
+anova(model_fe, model_interaction)
+model_fit
+
+The slopes are 0.0521 for Democrats, -0.0244 for Independents, 0.3256 for respondents not sure PID, -0.1323 for Other, and 0.0406 for Republicans.
+
+The F-test comparing the fixed effects model and the interaction model produces an F-statistic of 4.8760 and a p-value of 0.000636. Therefore, I reject the null hypothesis
+
+The R-squared values are 0.0114, 0.1026, and 0.1063 for the pooled, party fixed effects, and interaction models, respectively. The corresponding RMSE values are 24.4420, 23.2870, and 23.2385.
+
