@@ -1,0 +1,130 @@
+---
+title: "Problem Sets 04"
+author: "Yongsu Cho"
+date: "2026-12-11"
+output: html_document
+---
+
+#Problem Sets 04
+
+#(a)
+#Data
+data <- read.csv(file.choose())
+
+nrow(data)
+
+data <- subset (data,!is.na(ft_immig) & !is.na(ft_dem))
+
+# Create a five ordinal variable
+data$immig_ord <- pmin(floor(data$ft_immig / 20) + 1, 5)
+
+# Check the distribution
+table(data$immig_ord)
+
+# OLS regression
+model_a <- lm(immig_ord ~ ft_dem, data = data)
+
+summary(model_a)
+
+
+The estimated slope is 0.016. A one unit increase in the Democratic Party feeling thermometer is associated with a 0.016 unit increase in the ordinal immigration thermometer.
+A ten-unit increase in ft_dem is associated with a 0.16 unit increase in the outcome.
+The relationship is statistically significant.
+
+
+#(b)
+
+# Create four binary outcomes
+
+data$binary2 <- as.numeric(data$immig_ord >= 2)
+data$binary3 <- as.numeric(data$immig_ord >= 3)
+data$binary4 <- as.numeric(data$immig_ord >= 4)
+data$binary5 <- as.numeric(data$immig_ord >= 5)
+
+# Run four regressions
+model_b2 <- lm(binary2 ~ ft_dem, data = data)
+model_b3 <- lm(binary3 ~ ft_dem, data = data)
+model_b4 <- lm(binary4 ~ ft_dem, data = data)
+model_b5 <- lm(binary5 ~ ft_dem, data = data)
+
+# Report the slopes
+coef(model_b2)[2]
+coef(model_b3)[2]
+coef(model_b4)[2]
+coef(model_b5)[2]
+
+# Sum all slopes
+coef(model_b2)[2] + coef(model_b3)[2] +
+  coef(model_b4)[2] + coef(model_b5)[2]
+
+# Compare with the slope (a)
+coef(model_a)[2]
+
+
+The four slopes are about 0.0021, 0.0034, 0.0057, and 0.0048 for k equals 2, 3, 4, 5, respectively.
+The sum of the four slopes is 0.0160, which is same as the slope in part (a).
+This is because the ordinal outcome equals one plus the sum of the four binary outcomes.
+Due to the OLS, the slope of the ordinal model equals the sum of the slopes of the four binary models.
+
+
+#(C)
+
+# Residual plot for the ordinal model
+plot(fitted(model_a), residuals(model_a),
+     xlab = "Fitted Values",
+     ylab = "Residuals",
+     main = "Ordinal Model")
+
+abline(h = 0, col = "green")
+
+# Residual plot for the binary model
+plot(fitted(model_b3), residuals(model_b3),
+     xlab = "Fitted Values",
+     ylab = "Residuals",
+     main = "Binary Model (k = 3)")
+
+abline(h = 0, col = "red")
+
+
+They are parallel lines.
+
+
+#(d)
+
+# Define the numbers of categories
+K_values <- c(3, 5, 10, 50, 100)
+
+# Store results
+results <- data.frame(
+  K = K_values,
+  Converted_Slope = NA,
+  R_squared = NA
+)
+
+# Run regressions for each K
+for (i in 1:length(K_values)) {
+  K <- K_values[i]
+  
+  data$ordinal_k <- pmin(
+    floor(data$ft_immig / (100 / K)) + 1, K
+  )
+  
+  model_k <- lm(ordinal_k ~ ft_dem, data = data)
+  
+  results$Converted_Slope[i] <- coef(model_k)[2] * 100 / K
+  results$R_squared[i] <- summary(model_k)$r.squared
+}
+
+# Report results
+results
+
+# Regression using the original thermometer
+model_raw <- lm(ft_immig ~ ft_dem, data = data)
+
+coef(model_raw)[2]
+summary(model_raw)$r.squared
+
+
+As K increases, the slope and R squared go similar to the raw thermometer model.
+Ordinal data is eventually reasonable when there are enough sample size and equal space.
+
